@@ -333,6 +333,27 @@ object GeminiProtocol {
             .toString()
     }
 
+    /** نتيجة فحص مفتاح: نجح، ولا فشل بكود، ولا الشبكة نفسها واقعة. */
+    data class Probe(val ok: Boolean, val code: Int, val network: Boolean, val raw: String)
+
+    /** نفس probeKey بس بترجّع تفاصيل منظمة عشان نقدر نقول النتيجة بالعربي. */
+    fun probeKeyFull(key: String, model: String): Probe {
+        return try {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=" +
+                URLEncoder.encode(key, "UTF-8")
+            val body = "{\"contents\":[{\"parts\":[{\"text\":\"مرحبا\"}]}]}"
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url(url).post(body).build()
+            NetworkClient.http.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                val raw = if (resp.isSuccessful) "OK" else "${resp.code} " + text.replace("\n", " ").take(70)
+                Probe(resp.isSuccessful, resp.code, false, raw)
+            }
+        } catch (e: Exception) {
+            Probe(false, 0, true, "ERR ${e.javaClass.simpleName}")
+        }
+    }
+
     fun probeKey(key: String, model: String): String {
         return try {
             val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=" +

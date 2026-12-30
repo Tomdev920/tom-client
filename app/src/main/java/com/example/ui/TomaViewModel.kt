@@ -88,6 +88,8 @@ data class TomaUiState(
     val keys: List<KeyPool.Entry> = emptyList(),
     val keyTesting: Boolean = false,
     val keyTestResult: String = "",
+    val keyTestSummary: String = "",
+    val keyTestRows: List<KeyTestRow> = emptyList(),
     val diagnosticLog: String = "",
     val activeSheet: SettingsSheet = SettingsSheet.NONE,
     val incomingReason: String = "خلصت المهمة، تعالى شوف",
@@ -100,6 +102,16 @@ data class TomaUiState(
     val messages: List<MessageStore.Entry> = emptyList(),
     val unreadMessages: Int = 0,
     val snackMessage: String? = null
+)
+
+/** صف نتيجة فحص مفتاح واحد: عربي واضح + تفاصيل إنجليزية صغيرة للتصحيح. */
+data class KeyTestRow(
+    val n: Int,
+    val label: String,
+    val masked: String,
+    val verdict: String,
+    val details: String,
+    val ok: Boolean
 )
 
 class TomaViewModel(app: Application) : AndroidViewModel(app) {
@@ -753,6 +765,19 @@ class TomaViewModel(app: Application) : AndroidViewModel(app) {
         showSnack("اتفعّلت كل المفاتيح تاني")
     }
 
+    /** نص عربي واضح لنتيجة فحص مفتاح واحد، بدل الكود الخام. */
+    private fun keyVerdict(live: GeminiProtocol.Probe, flash: GeminiProtocol.Probe): Pair<String, Boolean> {
+        if (live.ok || flash.ok) return "المفتاح شغال ✓" to true
+        if (live.network && flash.network) return "المفتاح مش شغال — مفيش إنترنت" to false
+        val codes = listOf(live.code, flash.code).filter { it > 0 }
+        return when {
+            codes.any { it == 400 || it == 403 } -> "المفتاح مش شغال — جوجل رفضته" to false
+            codes.any { it == 429 } -> "المفتاح شغال بس وصل حده دلوقتي" to false
+            codes.any { it == 404 } -> "مش متأكد — جوجل مش لاقي الموديل (404)" to false
+            else -> "المفتاح مش شغال — جوجل رد بخطأ ${codes.firstOrNull() ?: "-"}" to false
+        }
+    }
+
     fun testAllKeys() {
         val list = _ui.value.keys
         if (list.isEmpty()) {
@@ -768,23 +793,42 @@ class TomaViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 keyTesting = true,
                 keyTestResult = "بنجرّب ${list.size} مفتاح دلوقتي...",
+                keyTestSummary = "",
+                keyTestRows = emptyList(),
                 activeSheet = SettingsSheet.KEY_TEST_RESULT
             )
         }
         viewModelScope.launch {
-            val report = withContext(Dispatchers.IO) {
-                buildString {
-                    list.forEachIndexed { i, entry ->
-                        val live = GeminiProtocol.probeKey(entry.key, "gemini-4-live")
-                        val flash = GeminiProtocol.probeKey(entry.key, "gemini-3.5-flash-lite")
-                        TLog.line(ctx(), "KEYTEST", entry.label, "live=$live | flash=$flash")
-                        append("${i + 1}. ${entry.label} (${entry.masked})\n")
-                        append("   Live: $live\n")
-                        append("   Flash: $flash\n\n")
-                    }
-                }.trim()
+            val rows = withContext(Dispatchers.IO) {
+                list.mapIndexed { i, entry ->
+                    val live = GeminiProtocol.probeKeyFull(entry.key, "gemini-4-live")
+                    val flash = GeminiProtocol.probeKeyFull(entry.key, "gemini-3.5-flash-lite")
+                    TLog.line(ctx(), "KEYTEST", entry.label, "live=${live.raw} | flash=${flash.raw}")
+                    val (verdict, ok) = keyVerdict(live, flash)
+                    KeyTestRow(
+                        n = i + 1,
+                        label = entry.label,
+                        masked = entry.masked,
+                        verdict = verdict,
+                        details = "Live: ${live.raw} · Flash: ${flash.raw}",
+                        ok = ok
+                    )
+                }
             }
-            _ui.update { it.copy(keyTesting = false, keyTestResult = report) }
+            val working = rows.count { it.ok }
+            val summary = when {
+                working == 0 -> "مفيش مفتاح شغال"
+                working == rows.size -> if (rows.size == 1) "المفتاح شغال" else "كل المفاتيح شغالة"
+                else -> "$working من ${rows.size} شغالين"
+            }
+            _ui.update {
+                it.copy(
+                    keyTesting = false,
+                    keyTestResult = "",
+                    keyTestSummary = summary,
+                    keyTestRows = rows
+                )
+            }
         }
     }
 

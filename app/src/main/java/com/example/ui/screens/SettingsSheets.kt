@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.KeyPool
 import com.example.data.SettingsStore
+import com.example.ui.KeyTestRow
 import com.example.ui.SettingsSheet
 import com.example.ui.TomaUiState
 import com.example.ui.components.TomaToggleSwitch
@@ -141,6 +142,8 @@ fun SettingsModalSheet(
             SettingsSheet.KEY_TEST_RESULT -> KeyTestSheetContent(
                 testing = state.keyTesting,
                 result = state.keyTestResult,
+                summary = state.keyTestSummary,
+                rows = state.keyTestRows,
                 onClose = onDismiss
             )
             SettingsSheet.NONE -> Unit
@@ -678,6 +681,8 @@ private fun LogSheetContent(
 private fun KeyTestSheetContent(
     testing: Boolean,
     result: String,
+    summary: String,
+    rows: List<KeyTestRow>,
     onClose: () -> Unit
 ) {
     Column(
@@ -696,7 +701,7 @@ private fun KeyTestSheetContent(
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(result, style = MaterialTheme.typography.bodyLarge, color = TomaText)
                 }
-            } else {
+            } else if (rows.isEmpty()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(
                         modifier = Modifier
@@ -712,6 +717,49 @@ private fun KeyTestSheetContent(
                             fontSize = 12.5.sp,
                             lineHeight = 20.sp
                         )
+                    }
+                }
+            } else {
+                // جملة واحدة فوق: كلهم شغالين / واحد من كذا / مفيش ولا واحد
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                    color = if (summary.contains("مفيش")) TomaDanger else TomaSuccess
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                rows.forEach { r ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = TomaSurface,
+                        border = BorderStroke(1.dp, TomaLine)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "${r.n}. ${r.label} · ${r.masked}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = TomaText
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = r.verdict,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (r.ok) TomaSuccess else TomaDanger
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            // التفاصيل الإنجليزية تحت في سطر صغير للتصحيح بس
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = r.details,
+                                    color = TomaTextSoft,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
