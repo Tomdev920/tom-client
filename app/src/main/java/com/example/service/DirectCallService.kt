@@ -625,10 +625,12 @@ class DirectCallService : Service() {
                     // التنفيذ الحقيقي في ثريد لوحده. الـack اتبعت خلاص، فأي فشل
                     // بعد كده بيتكتب في اللوج ومش بيرجّع حاجة للموديل.
                     // remember ليها رد خاص بعد ما نحفظ فعلًا، فمفيش ack فوري ليها.
+                    // الأدوات اللي بترد بعد التنفيذ (run_task/schedule_call/remember/pc_task)
+                    // مالهاش ack فوري: الرد بيتبعت بعد ما نعرف النتيجة، عشان ما نوعدش
+                    // بحاجة فشلت. end_call لسه بترد فورًا لأنها بتقفل الخط.
                     val ack = when (ev.name) {
-                        "schedule_call" -> "تمام، هحدد المكالمة."
+                        "run_task", "schedule_call", "remember", "pc_task" -> ""
                         "end_call" -> "تمام، سلام يا تامر."
-                        "remember", "pc_task" -> ""
                         else -> "تمام، هشتغل عليها وأتصل بيك."
                     }
                     if (ack.isNotEmpty()) {
@@ -646,10 +648,20 @@ class DirectCallService : Service() {
                                     "run_task | time | raw=${whenRaw.take(30).ifEmpty { "-" }} | iso=${iso ?: "none"}"
                                 )
                                 val res = BrainClient.runTask(this, what, whenRaw)
-                                if (res.ok) {
-                                    TLog.line(this, "BRAIN", "tool", "run_task | sent | ${res.id}")
+                                // الرد للموديل بعد النتيجة: نجاح يقول اتبعتت، وفشل يقول السبب
+                                // بالعربي عشان تومة تقوله لتامر بدل ما توعد بحاجة مش حاصلة.
+                                val reply = if (res.ok) {
+                                    "اتبعتت للعقل وهيرجعلك بالنتيجة."
                                 } else {
-                                    TLog.line(this, "BRAIN", "tool", "run_task | failed | ${res.detail}")
+                                    "مش اتنفذت — ${res.detail}. قول لتامر إن المهمة مش اتبعتت والسبب: ${res.detail}"
+                                }
+                                runCatching {
+                                    webSocket?.send(GeminiProtocol.toolResponseJson(ev.id, ev.name, reply))
+                                }
+                                if (res.ok) {
+                                    TLog.line(this, "BRAIN", "tool", "run_task | replied | sent | ${res.id}")
+                                } else {
+                                    TLog.line(this, "BRAIN", "tool", "run_task | replied | failed | ${res.detail}")
                                 }
                             }
                             "schedule_call" -> {
@@ -661,13 +673,21 @@ class DirectCallService : Service() {
                                 if (res.warning.isNotEmpty()) {
                                     TLog.line(this, "BRAIN", "tool", "schedule_call | warning | ${res.warning.take(120)}")
                                 }
+                                val reply = if (res.ok) {
+                                    "اتحددت المكالمة."
+                                } else {
+                                    "مش اتحطت — ${res.detail}. قول لتامر إن المكالمة مش اتحددت والسبب: ${res.detail}"
+                                }
+                                runCatching {
+                                    webSocket?.send(GeminiProtocol.toolResponseJson(ev.id, ev.name, reply))
+                                }
                                 if (res.ok) {
                                     TLog.line(
                                         this, "BRAIN", "tool",
-                                        "schedule_call | scheduled | id=${res.id} | repeat=$repeat | iso=${res.iso.ifEmpty { "-" }}"
+                                        "schedule_call | replied | scheduled | id=${res.id} | repeat=$repeat | iso=${res.iso.ifEmpty { "-" }}"
                                     )
                                 } else {
-                                    TLog.line(this, "BRAIN", "tool", "schedule_call | failed | ${res.detail}")
+                                    TLog.line(this, "BRAIN", "tool", "schedule_call | replied | failed | ${res.detail}")
                                 }
                             }
                             "end_call" -> {

@@ -306,6 +306,7 @@ private fun TomaSideApp(
         onResetDroppedKeys = { vm.resetDroppedKeys() },
         onSaveRelay = { url, key, target, device, poll, brain -> vm.saveRelaySettings(url, key, target, device, poll, brain) },
         onCheckRelay = { url, key -> vm.checkRelayHealth(url, key) },
+        onCheckBrain = { brain, key -> vm.checkBrainHealth(brain, key) },
         onClearDiagnosticLog = { vm.clearDiagnosticLog() },
         onRefreshDiagnosticLog = { vm.refreshDiagnosticLog() }
     )

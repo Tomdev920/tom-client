@@ -82,6 +82,8 @@ data class TomaUiState(
     val device: String = "",
     val pollSeconds: Int = 2,
     val relayCheckResult: String = "",
+    val brainChecking: Boolean = false,
+    val brainCheckResult: String = "",
     val relayChecking: Boolean = false,
     val keys: List<KeyPool.Entry> = emptyList(),
     val keyTesting: Boolean = false,
@@ -596,12 +598,23 @@ class TomaViewModel(app: Application) : AndroidViewModel(app) {
             showSnack("الكود مش فيه عنوان عقل")
             return
         }
+        // الريلاي: لو الـQR مفيهوش relay نسيب المحفوظ، مش نحوّله لعنوان العقل.
+        val relayKeep = SettingsStore.get(c, "relay_url").trim().trimEnd('/')
+        val cleanRelay = relay.trim().trimEnd('/').ifBlank { relayKeep.ifBlank { cleanBrain } }
         SettingsStore.set(c, "brain_url", cleanBrain)
-        SettingsStore.set(c, "relay_url", relay.trim().trimEnd('/').ifEmpty { cleanBrain })
+        SettingsStore.set(c, "relay_url", cleanRelay)
         if (key.isNotBlank()) SettingsStore.set(c, "relay_key", key.trim())
         if (live.isNotBlank()) SettingsStore.set(c, "live_url", live.trim())
         TLog.line(c, "SETUP", "qr-scan", "ok | ${cleanBrain.take(60)} | key=${if (key.isBlank()) "kept" else "set"}")
-        _ui.update { it.copy(relayUrl = SettingsStore.relayUrl(c), relayKey = SettingsStore.relayKey(c)) }
+        // brainUrl لازم يتحدّث في الحالة كمان، وإلا شيت الريلاي يفتح بالعنوان القديم
+        // و«حفظ» يكتب فوق العنوان الجديد.
+        _ui.update {
+            it.copy(
+                brainUrl = SettingsStore.brainUrl(c),
+                relayUrl = SettingsStore.relayUrl(c),
+                relayKey = SettingsStore.relayKey(c)
+            )
+        }
         showSnack("اتقرأ الكود ✓ — الإعدادات اتحدّثت")
     }
 
@@ -658,6 +671,42 @@ class TomaViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         showSnack("اتحفظت إعدادات الريلاي")
+    }
+
+    /** فحص العقل نفسه (مش الريلاي): GET {brain}/memory بنفس مفتاح التطبيق. */
+    fun checkBrainHealth(url: String, key: String) {
+        _ui.update { it.copy(brainChecking = true, brainCheckResult = "") }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val b = url.trim().trimEnd('/')
+                val k = key.trim()
+                when {
+                    b.isEmpty() -> "مفيش عنوان للعقل — امسح الـQR أو اكتبه في الإعدادات"
+                    k.isEmpty() -> "مفيش مفتاح — امسح الـQR من جديد"
+                    else -> try {
+                        val req = okhttp3.Request.Builder()
+                            .url("$b/memory")
+                            .header("X-Toma-Key", k)
+                            .get()
+                            .build()
+                        com.example.data.NetworkClient.http.newCall(req).execute().use { r ->
+                            when {
+                                r.isSuccessful -> "العقل رد بنجاح (HTTP ${r.code})"
+                                r.code == 401 || r.code == 403 ->
+                                    "مفتاح التطبيق مش مطابق لمفتاح العقل — امسح الـQR من جديد (HTTP ${r.code})"
+                                r.code == 404 -> "العقل مش لاقي المسار /memory على $b (HTTP 404)"
+                                r.code in 500..599 -> "العقل بيرد بخطأ (HTTP ${r.code}) على $b"
+                                else -> "العقل رد ${r.code} على $b"
+                            }
+                        }
+                    } catch (e: Exception) {
+                        "مش قادر أوصل للعقل على $b (${(e.message ?: e.javaClass.simpleName).take(60)})"
+                    }
+                }
+            }
+            TLog.line(ctx(), "BRAIN", "brain-health", res)
+            _ui.update { it.copy(brainChecking = false, brainCheckResult = res) }
+        }
     }
 
     fun checkRelayHealth(url: String, key: String) {

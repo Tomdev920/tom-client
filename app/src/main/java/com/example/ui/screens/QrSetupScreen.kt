@@ -102,7 +102,13 @@ fun QrSetupScreen(onDone: () -> Unit) {
             return
         }
         SettingsStore.set(ctx, "brain_url", u)
-        SettingsStore.set(ctx, "relay_url", relayFromQr.trim().trimEnd('/').ifEmpty { u })
+        // لو الـQR مفيهوش relay: نسيب الريلاي المحفوظ زي ما هو، ولو مفيش أصلاً نستخدم عنوان العقل.
+        // (before: كان بيستبدل الريلاي الشغال بعنوان العقل ويكسّر الاستقبال)
+        val relayKeep = SettingsStore.get(ctx, "relay_url").trim().trimEnd('/')
+        SettingsStore.set(
+            ctx, "relay_url",
+            relayFromQr.trim().trimEnd('/').ifBlank { relayKeep.ifBlank { u } }
+        )
         if (liveFromQr.isNotBlank()) SettingsStore.set(ctx, "live_url", liveFromQr.trim())
         if (key.isNotBlank()) SettingsStore.set(ctx, "relay_key", key.trim())
         TLog.line(ctx, "SETUP", "brain-url", "saved | ${u.take(60)} | key=${if (key.isBlank()) "none" else "set"}")

@@ -96,6 +96,7 @@ fun SettingsModalSheet(
     onResetDroppedKeys: () -> Unit,
     onSaveRelay: (url: String, key: String, target: String, device: String, pollSec: Int, brain: String) -> Unit,
     onCheckRelay: (url: String, key: String) -> Unit,
+    onCheckBrain: (brain: String, key: String) -> Unit,
     onClearDiagnosticLog: () -> Unit,
     onRefreshDiagnosticLog: () -> Unit
 ) {
@@ -128,6 +129,7 @@ fun SettingsModalSheet(
                 state = state,
                 onSave = onSaveRelay,
                 onCheckHealth = onCheckRelay,
+                onCheckBrain = onCheckBrain,
                 onClose = onDismiss
             )
             SettingsSheet.LOG_VIEW -> LogSheetContent(
@@ -432,6 +434,7 @@ private fun RelaySheetContent(
     state: TomaUiState,
     onSave: (String, String, String, String, Int, String) -> Unit,
     onCheckHealth: (String, String) -> Unit,
+    onCheckBrain: (String, String) -> Unit,
     onClose: () -> Unit
 ) {
     var url by remember { mutableStateOf(state.relayUrl) }
@@ -533,6 +536,30 @@ private fun RelaySheetContent(
                     text = state.relayCheckResult,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = if (state.relayCheckResult.contains("بنجاح")) TomaSuccess else TomaDanger
+                )
+            }
+            // فحص العقل: GET {brain}/memory بنفس المفتاح — بيتأكد إن العنوان والمفتاح
+            // مطابقين للعقل، مش بس إن الريلاي بيرد.
+            OutlinedButton(
+                onClick = { onCheckBrain(brain, key) },
+                enabled = !state.brainChecking,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, TomaPrimary)
+            ) {
+                if (state.brainChecking) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = TomaPrimary, strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text("افحص العقل", color = TomaPrimaryDark, fontWeight = FontWeight.Bold)
+            }
+            if (state.brainCheckResult.isNotEmpty()) {
+                Text(
+                    text = state.brainCheckResult,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (state.brainCheckResult.contains("بنجاح")) TomaSuccess else TomaDanger
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
