@@ -41,6 +41,7 @@
     <string name="settings_auto_receive">الاستقبال التلقائي</string>
     <string name="settings_test_keys">اختبار المفاتيح</string>
     <string name="settings_log">اللوج</string>
+    <string name="settings_preview_call_page">تجربة المكالمة مع تومة</string>
     <string name="settings_save">حفظ</string>
     <string name="settings_close">إغلاق</string>
     <string name="cd_toma_character">شخصية تومة</string>
