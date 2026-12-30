@@ -72,6 +72,7 @@ import com.example.ui.TomaUiState
 import com.example.ui.components.TomaToggleSwitch
 import com.example.ui.theme.TomaBg
 import com.example.ui.theme.TomaDanger
+import com.example.ui.theme.TomaDangerSoft
 import com.example.ui.theme.TomaDangerText
 import com.example.ui.theme.TomaLine
 import com.example.ui.theme.TomaLogSurface
@@ -392,6 +393,23 @@ private fun KeysSheetContent(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
+            // تحذير: أي مفتاح اتخزن قبل 1.0.4 اتقصّت منه بادئة AQ. — لازم يتلصق تاني.
+            if (state.keys.any { KeyPool.looksTruncated(it.key) }) {
+                Surface(
+                    color = TomaDangerSoft,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "فيه مفتاح محفوظ ناقص من نسخة قديمة (مش بيبدأ بـAQ. أو AIza) — " +
+                            "امسحه وأعد لصقه كامل، وإلا جوجل هترفضه.",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TomaDangerText,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             if (state.keys.isEmpty()) {
                 Text("مفيش مفاتيح محفوظة لسه.", style = MaterialTheme.typography.bodyMedium, color = TomaTextSoft)
             } else {
@@ -411,9 +429,13 @@ private fun KeysSheetContent(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(k.label, style = MaterialTheme.typography.bodyLarge, color = TomaText)
                                     Text(
-                                        text = if (k.dropped) "${k.masked} • موقوف مؤقتاً" else k.masked,
+                                        text = when {
+                                            k.dropped -> "${k.masked} • موقوف مؤقتاً"
+                                            KeyPool.looksTruncated(k.key) -> "${k.masked} • ناقص — أعد لصقه"
+                                            else -> k.masked
+                                        },
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = if (k.dropped) TomaDanger else TomaTextSoft
+                                        color = if (k.dropped || KeyPool.looksTruncated(k.key)) TomaDanger else TomaTextSoft
                                     )
                                 }
                                 IconButton(onClick = { onRemoveKey(k.key) }) {

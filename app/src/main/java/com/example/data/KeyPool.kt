@@ -18,7 +18,16 @@ object KeyPool {
     // A Gemini key is a run of 20+ characters from the key alphabet. Everything else
     // (spaces, newlines, commas, quotes, "key:" prefixes, bullets) is a separator, so a
     // whole block of keys pasted at once still becomes one entry per key.
-    private val KEY_TOKEN = Regex("[A-Za-z0-9_\\-]{20,}")
+    // مفاتيح جيميني الجديدة بتبدأ بـ"AQ." (والقديمة بـ"AIza")، والنقطة جزء من المفتاح.
+    // التعبير القديم كان بيلقط أول ٢٠+ حرف بعد النقطة ويرمي البادئة، فتخزّن مفتاح ناقص
+    // وجوجل ترفضه بـAPI key not valid. البادئة لازم تبقى جزء من التطابق.
+    private val KEY_TOKEN = Regex(
+        "(?:AQ\\.[A-Za-z0-9_\\-]{20,}|AIza[A-Za-z0-9_\\-]{20,}|[A-Za-z0-9_\\-]{20,})"
+    )
+
+    /** مفتاح مخزَّن من نسخة قديمة اتقصّت منه البادئة — لازم يتلصق تاني. */
+    fun looksTruncated(key: String): Boolean =
+        key.isNotEmpty() && !key.startsWith("AQ.") && !key.startsWith("AIza")
 
     fun parse(text: String): List<Entry> {
         val out = ArrayList<Entry>()
