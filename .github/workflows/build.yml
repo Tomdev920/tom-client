@@ -67,20 +67,19 @@ jobs:
           echo "PUBLISHED apk/$NAME"
 
   emulator:
-    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: tom-client-apk
-          path: apk-dl
-
-      - name: List downloaded apk
-        run: ls -l apk-dl
+      - name: Download published APK from this branch
+        run: |
+          NAME="tom-client-$(echo "$GITHUB_REF_NAME" | tr '/' '-').apk"
+          mkdir -p apk
+          curl -sSL -o "apk/$NAME" "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/apk/$NAME"
+          ls -l apk
+          sha256sum "apk/$NAME"
 
       - name: Enable KVM
         run: |
@@ -104,41 +103,80 @@ jobs:
                   print((a + d) // 2, (c + e) // 2)
                   break
           PYEOF
+          cat > findclass.py <<'PYEOF'
+          import re, sys
+          xml = open(sys.argv[1], encoding='utf-8').read()
+          needle = sys.argv[2]
+          for m in re.finditer(r'<node[^>]*?>', xml):
+              tag = m.group(0)
+              c = re.search(r'class="([^"]*)"', tag)
+              b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+              if c and b and needle in c.group(1):
+                  a, d, e, f = map(int, b.groups())
+                  if d > a and f > e:
+                      print((a + e) // 2, (d + f) // 2)
+                      break
+          PYEOF
           cat > emu-test.sh <<'SHEOF'
           #!/usr/bin/env bash
           set -x
           mkdir -p screenshots
-          adb install -r apk-dl/app-release.apk
+          BR="$1"
+          NAME="tom-client-$(echo "$BR" | tr '/' '-').apk"
+          adb install -r "apk/$NAME"
           adb shell am start -W -n com.tamer.tomclient/com.example.MainActivity || adb shell monkey -p com.tamer.tomclient -c android.intent.category.LAUNCHER 1
           sleep 10
           adb exec-out screencap -p > screenshots/01-launch.png
           adb shell uiautomator dump /sdcard/ui.xml || true
           adb shell cat /sdcard/ui.xml > screenshots/ui-01-launch.xml || true
-          COORDS=$(python3 ./find.py screenshots/ui-01-launch.xml "فعّل الاستقبال" || true)
-          echo "CTA coords: $COORDS"
-          if [ -n "$COORDS" ]; then
-            adb shell input tap $COORDS
-            sleep 4
-            adb exec-out screencap -p > screenshots/02-home-armed.png
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb shell cat /sdcard/ui.xml > screenshots/ui-02-armed.xml || true
-          fi
-          SIM=$(python3 ./find.py screenshots/ui-02-armed.xml "جرّب مكالمة" || true)
-          echo "SIM coords: $SIM"
-          if [ -n "$SIM" ]; then
-            adb shell input tap $SIM
-            sleep 5
-            adb exec-out screencap -p > screenshots/03-incoming.png
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb shell cat /sdcard/ui.xml > screenshots/ui-03-incoming.xml || true
-            ACC=$(python3 ./find.py screenshots/ui-03-incoming.xml "قبول" || true)
-            echo "ACCEPT coords: $ACC"
-            if [ -n "$ACC" ]; then
-              adb shell input tap $ACC
-              sleep 10
-              adb exec-out screencap -p > screenshots/04-call.png
+
+          # if the setup screen is showing, fill a dummy brain url so we can reach home
+          FIELD=$(python3 ./findclass.py screenshots/ui-01-launch.xml "EditText" || true)
+          echo "FIELD coords: $FIELD"
+          if [ -n "$FIELD" ]; then
+            adb shell input tap $FIELD
+            sleep 1
+            adb shell input text "http://127.0.0.1:9"
+            sleep 1
+            adb exec-out screencap -p > screenshots/02-setup-filled.png
+            SAVE=$(python3 ./find.py screenshots/ui-01-launch.xml "احفظ وابدأ" || true)
+            echo "SAVE coords: $SAVE"
+            if [ -n "$SAVE" ]; then
+              adb shell input keyevent 4
+              sleep 1
+              adb shell input tap $SAVE
+              sleep 6
+              adb exec-out screencap -p > screenshots/03-home.png
               adb shell uiautomator dump /sdcard/ui.xml || true
-              adb shell cat /sdcard/ui.xml > screenshots/ui-04-call.xml || true
+              adb shell cat /sdcard/ui.xml > screenshots/ui-03-home.xml || true
+            fi
+          fi
+
+          CTA=$(python3 ./find.py screenshots/ui-03-home.xml "فعّل الاستقبال" || true)
+          echo "CTA coords: $CTA"
+          if [ -n "$CTA" ]; then
+            adb shell input tap $CTA
+            sleep 4
+            adb exec-out screencap -p > screenshots/04-home-armed.png
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb shell cat /sdcard/ui.xml > screenshots/ui-04-armed.xml || true
+            SIM=$(python3 ./find.py screenshots/ui-04-armed.xml "جرّب مكالمة" || true)
+            echo "SIM coords: $SIM"
+            if [ -n "$SIM" ]; then
+              adb shell input tap $SIM
+              sleep 5
+              adb exec-out screencap -p > screenshots/05-incoming.png
+              adb shell uiautomator dump /sdcard/ui.xml || true
+              adb shell cat /sdcard/ui.xml > screenshots/ui-05-incoming.xml || true
+              ACC=$(python3 ./find.py screenshots/ui-05-incoming.xml "قبول" || true)
+              echo "ACCEPT coords: $ACC"
+              if [ -n "$ACC" ]; then
+                adb shell input tap $ACC
+                sleep 10
+                adb exec-out screencap -p > screenshots/06-call.png
+                adb shell uiautomator dump /sdcard/ui.xml || true
+                adb shell cat /sdcard/ui.xml > screenshots/ui-06-call.xml || true
+              fi
             fi
           fi
           adb logcat -d > screenshots/logcat.txt || true
@@ -146,7 +184,7 @@ jobs:
           ls -l screenshots
           SHEOF
           chmod +x emu-test.sh
-          ls -l find.py emu-test.sh
+          ls -l find.py findclass.py emu-test.sh
 
       - name: Run app on emulator and capture screenshots
         uses: reactivecircus/android-emulator-runner@v2
@@ -156,7 +194,7 @@ jobs:
           arch: x86_64
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash ./emu-test.sh
+          script: bash ./emu-test.sh "${GITHUB_REF_NAME}"
 
       - uses: actions/upload-artifact@v4
         if: always()
