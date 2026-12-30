@@ -748,6 +748,9 @@ class TomaViewModel(app: Application) : AndroidViewModel(app) {
         val merged = (_ui.value.keys + parsed).distinctBy { it.key }
         KeyPool.save(ctx(), merged)
         TLog.line(ctx(), "SIDE", "keys-updated", "count=${merged.size}")
+        // فحص الـround-trip: بنقارن اللي اتخزن باللي بيتقرا فعليًا.
+        // لو التخزين المشفّر بيرجّع نص تالف، ده اللي بيخلّي جوجل تقول API key not valid.
+        logKeyRoundTrip(merged)
         _ui.update { it.copy(keys = merged) }
         showSnack("اتحفظ ${parsed.size} مفتاح")
     }
@@ -765,16 +768,47 @@ class TomaViewModel(app: Application) : AndroidViewModel(app) {
         showSnack("اتفعّلت كل المفاتيح تاني")
     }
 
-    /** نص عربي واضح لنتيجة فحص مفتاح واحد، بدل الكود الخام. */
-    private fun keyVerdict(live: GeminiProtocol.Probe, flash: GeminiProtocol.Probe): Pair<String, Boolean> {
-        if (live.ok || flash.ok) return "المفتاح شغال ✓" to true
-        if (live.network && flash.network) return "المفتاح مش شغال — مفيش إنترنت" to false
-        val codes = listOf(live.code, flash.code).filter { it > 0 }
+    /**
+     * مقارنة اللي اتخزن باللي بيتقرا: بيظهر فورًا لو التشفير بيرجّع نص ناقص.
+     * البصمة (SHA-256 أول ٨ حروف) بتقارن من غير ما نطبع المفتاح.
+     */
+    private fun logKeyRoundTrip(stored: List<KeyPool.Entry>) {
+        val c = ctx()
+        val back = KeyPool.load(c)
+        for (i in stored.indices) {
+            val a = stored[i]
+            val b = back.getOrNull(i)
+            val same = b != null && a.key == b.key
+            TLog.line(
+                c, "KEYTEST", "roundtrip",
+                "n=${i + 1} | stored_len=${a.key.length} | loaded_len=${b?.key?.length ?: -1} | " +
+                    "stored_fp=${KeyPool.fingerprint(a.key)} | loaded_fp=${KeyPool.fingerprint(b?.key ?: "")} | same=$same"
+            )
+        }
+        if (back.size != stored.size) {
+            TLog.line(c, "KEYTEST", "roundtrip-count", "stored=${stored.size} | loaded=${back.size}")
+        }
+    }
+
+    /**
+     * حكم عربي واضح على المفتاح من نتيجتين: موديل نصي (generateContent) وauth_tokens للايف.
+     * 200 = شغال · 400 مع "API key not valid" = المفتاح غلط · 429 = الحصة خلصت · غير كده = شبكة.
+     */
+    private fun keyVerdict(
+        text: GeminiProtocol.Probe,
+        live: GeminiProtocol.Probe,
+        keyLen: Int
+    ): Pair<String, Boolean> {
+        if (keyLen == 0) return "المفتاح مش مقروء من التخزين — أعِد إضافته" to false
+        if (text.ok || live.ok) return "المفتاح شغال ✓" to true
+        val raws = listOf(text.raw, live.raw).joinToString(" ").lowercase()
+        val codes = listOf(text.code, live.code).filter { it > 0 }
         return when {
-            codes.any { it == 400 || it == 403 } -> "المفتاح مش شغال — جوجل رفضته" to false
-            codes.any { it == 429 } -> "المفتاح شغال بس وصل حده دلوقتي" to false
-            codes.any { it == 404 } -> "مش متأكد — جوجل مش لاقي الموديل (404)" to false
-            else -> "المفتاح مش شغال — جوجل رد بخطأ ${codes.firstOrNull() ?: "-"}" to false
+            raws.contains("api key not valid") || raws.contains("api_key_invalid") ->
+                "المفتاح غلط — جوجل رفضته" to false
+            codes.contains(429) -> "الحصة خلصت — المفتاح شغال بس عدّى الحد" to false
+            text.network && live.network -> "مشكلة في الشبكة — مفيش اتصال" to false
+            else -> "مشكلة في الشبكة أو في الطلب (كود ${codes.firstOrNull() ?: "-"})" to false
         }
     }
 
@@ -800,17 +834,29 @@ class TomaViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val rows = withContext(Dispatchers.IO) {
+                logKeyRoundTrip(list)
                 list.mapIndexed { i, entry ->
-                    val live = GeminiProtocol.probeKeyFull(entry.key, "gemini-4-live")
-                    val flash = GeminiProtocol.probeKeyFull(entry.key, "gemini-3.5-flash-lite")
-                    TLog.line(ctx(), "KEYTEST", entry.label, "live=${live.raw} | flash=${flash.raw}")
-                    val (verdict, ok) = keyVerdict(live, flash)
+                    // بنسجّل طول المفتاح وأوله وآخره وأول ٢٠ حرف من الرابط قبل أي نداء،
+                    // عشان لو الحروف اللي بتوصل لجوجل مش هي هي يبان فورًا.
+                    val textUrl = GeminiProtocol.probeUrl("gemini-3.5-flash-lite", entry.key)
+                    TLog.line(
+                        ctx(), "KEYTEST", "probe",
+                        "n=${i + 1} | len=${entry.key.length} | head=${entry.key.take(4)} | " +
+                            "tail=${entry.key.takeLast(4)} | url20=${textUrl.take(20)}"
+                    )
+                    val text = GeminiProtocol.probeKeyFull(entry.key, "gemini-3.5-flash-lite")
+                    val live = GeminiProtocol.probeLiveToken(entry.key)
+                    TLog.line(
+                        ctx(), "KEYTEST", entry.label,
+                        "text=${text.raw} | live=${live.raw} | live_url20=${GeminiProtocol.liveProbeUrl(entry.key).take(20)}"
+                    )
+                    val (verdict, ok) = keyVerdict(text, live, entry.key.length)
                     KeyTestRow(
                         n = i + 1,
                         label = entry.label,
                         masked = entry.masked,
                         verdict = verdict,
-                        details = "Live: ${live.raw} · Flash: ${flash.raw}",
+                        details = "Text: ${text.raw} · Live: ${live.raw}",
                         ok = ok
                     )
                 }

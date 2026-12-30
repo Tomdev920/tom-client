@@ -336,14 +336,39 @@ object GeminiProtocol {
     /** نتيجة فحص مفتاح: نجح، ولا فشل بكود، ولا الشبكة نفسها واقعة. */
     data class Probe(val ok: Boolean, val code: Int, val network: Boolean, val raw: String)
 
-    /** نفس probeKey بس بترجّع تفاصيل منظمة عشان نقدر نقول النتيجة بالعربي. */
+    private const val GEN_BASE = "https://generativelanguage.googleapis.com/v1beta"
+
+    /** رابط فحص موديل نصي. المفتاح خام في الـquery — من غير أي encode إضافي. */
+    fun probeUrl(model: String, key: String): String = "$GEN_BASE/models/$model:generateContent?key=$key"
+
+    /** رابط فحص اللايف: auth_tokens هو اللي بيقول إن المفتاح ينفع للمكالمات. */
+    fun liveProbeUrl(key: String): String = "$GEN_BASE/auth_tokens?key=$key"
+
+    /** فحص موديل نصي بـgenerateContent (الفحص الأساسي: ده اللي بيقول المفتاح صح ولا لأ). */
     fun probeKeyFull(key: String, model: String): Probe {
         return try {
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=" +
-                URLEncoder.encode(key, "UTF-8")
             val body = "{\"contents\":[{\"parts\":[{\"text\":\"مرحبا\"}]}]}"
                 .toRequestBody("application/json; charset=utf-8".toMediaType())
-            val req = Request.Builder().url(url).post(body).build()
+            val req = Request.Builder().url(probeUrl(model, key)).post(body).build()
+            NetworkClient.http.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                val raw = if (resp.isSuccessful) "OK" else "${resp.code} " + text.replace("\n", " ").take(70)
+                Probe(resp.isSuccessful, resp.code, false, raw)
+            }
+        } catch (e: Exception) {
+            Probe(false, 0, true, "ERR ${e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * فحص اللايف: POST /v1beta/auth_tokens. ده المسار اللي بيقول إن المفتاح ينفع
+     * للمكالمات (bidiGenerateContent). generateContent على موديل live بيرجع 400 دايمًا
+     * حتى بمفتاح سليم — فما ينفعش نستخدمه كحكم.
+     */
+    fun probeLiveToken(key: String): Probe {
+        return try {
+            val body = "{\"uses\":1}".toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url(liveProbeUrl(key)).post(body).build()
             NetworkClient.http.newCall(req).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 val raw = if (resp.isSuccessful) "OK" else "${resp.code} " + text.replace("\n", " ").take(70)
