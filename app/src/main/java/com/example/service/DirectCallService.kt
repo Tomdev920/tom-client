@@ -194,6 +194,7 @@ class DirectCallService : Service() {
     private var briefContext = ""
     private var briefCaller = ""
     private var relayCallId = ""
+    @Volatile private var txFrames = 0
     private var serverCallId = ""
     private var callMode = "direct"
     private var expectedSha = ""
