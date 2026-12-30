@@ -89,9 +89,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      - name: Write ui helper
+      - name: Write emulator test script
         run: |
-          cat > "$RUNNER_TEMP/find.py" <<'PYEOF'
+          cat > find.py <<'PYEOF'
           import re, sys
           xml = open(sys.argv[1], encoding='utf-8').read()
           needle = sys.argv[2]
@@ -104,7 +104,49 @@ jobs:
                   print((a + d) // 2, (c + e) // 2)
                   break
           PYEOF
-          ls -l "$RUNNER_TEMP/find.py"
+          cat > emu-test.sh <<'SHEOF'
+          #!/usr/bin/env bash
+          set -x
+          mkdir -p screenshots
+          adb install -r apk-dl/app-release.apk
+          adb shell am start -W -n com.tamer.tomclient/com.example.MainActivity || adb shell monkey -p com.tamer.tomclient -c android.intent.category.LAUNCHER 1
+          sleep 10
+          adb exec-out screencap -p > screenshots/01-launch.png
+          adb shell uiautomator dump /sdcard/ui.xml || true
+          adb shell cat /sdcard/ui.xml > screenshots/ui-01-launch.xml || true
+          COORDS=$(python3 ./find.py screenshots/ui-01-launch.xml "فعّل الاستقبال" || true)
+          echo "CTA coords: $COORDS"
+          if [ -n "$COORDS" ]; then
+            adb shell input tap $COORDS
+            sleep 4
+            adb exec-out screencap -p > screenshots/02-home-armed.png
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb shell cat /sdcard/ui.xml > screenshots/ui-02-armed.xml || true
+          fi
+          SIM=$(python3 ./find.py screenshots/ui-02-armed.xml "جرّب مكالمة" || true)
+          echo "SIM coords: $SIM"
+          if [ -n "$SIM" ]; then
+            adb shell input tap $SIM
+            sleep 5
+            adb exec-out screencap -p > screenshots/03-incoming.png
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb shell cat /sdcard/ui.xml > screenshots/ui-03-incoming.xml || true
+            ACC=$(python3 ./find.py screenshots/ui-03-incoming.xml "قبول" || true)
+            echo "ACCEPT coords: $ACC"
+            if [ -n "$ACC" ]; then
+              adb shell input tap $ACC
+              sleep 10
+              adb exec-out screencap -p > screenshots/04-call.png
+              adb shell uiautomator dump /sdcard/ui.xml || true
+              adb shell cat /sdcard/ui.xml > screenshots/ui-04-call.xml || true
+            fi
+          fi
+          adb logcat -d > screenshots/logcat.txt || true
+          adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > screenshots/focus.txt || true
+          ls -l screenshots
+          SHEOF
+          chmod +x emu-test.sh
+          ls -l find.py emu-test.sh
 
       - name: Run app on emulator and capture screenshots
         uses: reactivecircus/android-emulator-runner@v2
@@ -114,44 +156,7 @@ jobs:
           arch: x86_64
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            mkdir -p screenshots
-            adb install -r apk-dl/app-release.apk
-            adb shell am start -W -n com.tamer.tomclient/.MainActivity || true
-            sleep 8
-            adb exec-out screencap -p > screenshots/01-launch.png
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb shell cat /sdcard/ui.xml > screenshots/ui-01-launch.xml || true
-            COORDS=$(python3 "$RUNNER_TEMP/find.py" screenshots/ui-01-launch.xml "فعّل الاستقبال" || true)
-            echo "CTA coords: $COORDS"
-            if [ -n "$COORDS" ]; then
-              adb shell input tap $COORDS
-              sleep 4
-              adb exec-out screencap -p > screenshots/02-home-armed.png
-              adb shell uiautomator dump /sdcard/ui.xml || true
-              adb shell cat /sdcard/ui.xml > screenshots/ui-02-armed.xml || true
-            fi
-            SIM=$(python3 "$RUNNER_TEMP/find.py" screenshots/ui-02-armed.xml "جرّب مكالمة" || true)
-            echo "SIM coords: $SIM"
-            if [ -n "$SIM" ]; then
-              adb shell input tap $SIM
-              sleep 4
-              adb exec-out screencap -p > screenshots/03-incoming.png
-              adb shell uiautomator dump /sdcard/ui.xml || true
-              adb shell cat /sdcard/ui.xml > screenshots/ui-03-incoming.xml || true
-              ACC=$(python3 "$RUNNER_TEMP/find.py" screenshots/ui-03-incoming.xml "قبول" || true)
-              echo "ACCEPT coords: $ACC"
-              if [ -n "$ACC" ]; then
-                adb shell input tap $ACC
-                sleep 8
-                adb exec-out screencap -p > screenshots/04-call.png
-                adb shell uiautomator dump /sdcard/ui.xml || true
-                adb shell cat /sdcard/ui.xml > screenshots/ui-04-call.xml || true
-              fi
-            fi
-            adb logcat -d > screenshots/logcat.txt || true
-            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > screenshots/focus.txt || true
-            ls -l screenshots
+          script: bash ./emu-test.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -161,6 +166,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Commit screenshots to branch
+        if: always()
         continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"
