@@ -147,14 +147,6 @@ fun HomeScreen(
                     .requiredSize(videoSize)
                     .align(Alignment.TopCenter)
                     .offset(y = topOffset)
-                    .graphicsLayer {
-                        val p = heroProgress.value
-                        alpha = p.coerceIn(0f, 1f)
-                        translationY = (1f - p) * 22.dp.toPx()
-                        val s = 0.93f + 0.07f * p
-                        scaleX = s
-                        scaleY = s
-                    }
             ) {
                 TomaCharacter(
                     talking = false,

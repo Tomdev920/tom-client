@@ -141,13 +141,6 @@ fun ActiveCallScreen(
                     .requiredSize(videoSize)
                     .align(Alignment.TopCenter)
                     .offset(y = topOffset)
-                    .graphicsLayer {
-                        val p = heroProgress.value
-                        alpha = p.coerceIn(0f, 1f)
-                        val s = 0.94f + 0.06f * p
-                        scaleX = s
-                        scaleY = s
-                    }
             ) {
                 TomaCharacter(
                     talking = true,
