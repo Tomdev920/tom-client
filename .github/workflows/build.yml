@@ -127,6 +127,9 @@ jobs:
           BR="$1"
           NAME="tom-client-$(echo "$BR" | tr '/' '-').apk"
           adb install -r "apk/$NAME"
+          adb shell pm grant com.tamer.tomclient android.permission.POST_NOTIFICATIONS || true
+          adb shell pm grant com.tamer.tomclient android.permission.RECORD_AUDIO || true
+          adb shell pm grant com.tamer.tomclient android.permission.CAMERA || true
           adb shell am start -W -n com.tamer.tomclient/com.example.MainActivity || adb shell monkey -p com.tamer.tomclient -c android.intent.category.LAUNCHER 1
           sleep 10
           adb exec-out screencap -p > screenshots/01-launch.png
