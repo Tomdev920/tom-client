@@ -11,10 +11,13 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -360,11 +363,11 @@ fun TomaBottomBar(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = TomaSurface,
+        color = com.example.ui.theme.TomaDesignTokens.Surface,
         tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
-            HorizontalDivider(thickness = 1.dp, color = TomaLine)
+            HorizontalDivider(thickness = 1.dp, color = com.example.ui.theme.TomaDesignTokens.HairlineBorder)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -375,9 +378,21 @@ fun TomaBottomBar(
                 tabs.forEach { tab ->
                     val selected = currentScreen == tab.screen
                     val tint by animateColorAsState(
-                        targetValue = if (selected) TomaPrimary else TomaTextSoft,
+                        targetValue = if (selected) {
+                            com.example.ui.theme.TomaDesignTokens.AccentOrange
+                        } else {
+                            com.example.ui.theme.TomaDesignTokens.NavInactive
+                        },
                         animationSpec = tween(160),
                         label = "nav_tint"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.12f else 1.0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "nav_icon_scale"
                     )
                     Column(
                         modifier = Modifier
@@ -388,7 +403,12 @@ fun TomaBottomBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Box {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                        ) {
                             Icon(
                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = stringResource(tab.labelRes),
@@ -403,7 +423,7 @@ fun TomaBottomBar(
                                         .offset(x = 8.dp, y = (-6).dp)
                                         .size(16.dp)
                                         .clip(CircleShape)
-                                        .background(TomaPrimary),
+                                        .background(com.example.ui.theme.TomaDesignTokens.AccentOrange),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
