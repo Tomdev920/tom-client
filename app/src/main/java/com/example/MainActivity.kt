@@ -12,11 +12,21 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -86,13 +96,23 @@ class MainActivity : ComponentActivity() {
                 )
             }
             TomaSideTheme(fontFamily = TomaFontState.family()) {
-                if (!configured) {
-                    com.example.ui.screens.QrSetupScreen(onDone = { configured = true })
-                } else {
-                    TomaSideApp(
-                        notificationAction = pendingNotificationAction.value,
-                        onConsumeNotificationAction = { pendingNotificationAction.value = null }
-                    )
+                AnimatedContent(
+                    targetState = configured,
+                    transitionSpec = {
+                        val ease = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+                        (fadeIn(tween(340, easing = ease)) + scaleIn(tween(340, easing = ease), initialScale = 0.97f)) togetherWith
+                            fadeOut(tween(200))
+                    },
+                    label = "setup_to_app"
+                ) { isConfigured ->
+                    if (!isConfigured) {
+                        com.example.ui.screens.QrSetupScreen(onDone = { configured = true })
+                    } else {
+                        TomaSideApp(
+                            notificationAction = pendingNotificationAction.value,
+                            onConsumeNotificationAction = { pendingNotificationAction.value = null }
+                        )
+                    }
                 }
             }
         }
@@ -204,9 +224,12 @@ private fun TomaSideApp(
         state.currentScreen == AppScreen.MESSAGES ||
         state.currentScreen == AppScreen.SETTINGS
 
+    val isPureWhiteScreen = state.currentScreen == AppScreen.HOME ||
+        state.currentScreen == AppScreen.ACTIVE_CALL
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = TomaBg,
+        containerColor = if (isPureWhiteScreen) com.example.ui.theme.TomaDesignTokens.Surface else TomaBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState) { data ->
@@ -220,7 +243,15 @@ private fun TomaSideApp(
             }
         },
         bottomBar = {
-            if (showBottomBar) {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = slideInVertically(
+                    animationSpec = tween(300, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+                ) { it } + fadeIn(tween(220)),
+                exit = slideOutVertically(
+                    animationSpec = tween(220)
+                ) { it } + fadeOut(tween(160))
+            ) {
                 TomaBottomBar(
                     currentScreen = state.currentScreen,
                     onNavigate = { vm.navigate(it) },
@@ -229,8 +260,22 @@ private fun TomaSideApp(
             }
         }
     ) { innerPadding ->
-        TomaBackground(
-            modifier = Modifier
+        val contentContainer: @Composable (Modifier, @Composable BoxScope.() -> Unit) -> Unit =
+            if (isPureWhiteScreen) {
+                { mod, body ->
+                    Box(
+                        modifier = mod
+                            .fillMaxSize()
+                            .background(com.example.ui.theme.TomaDesignTokens.Surface),
+                        content = body
+                    )
+                }
+            } else {
+                { mod, body -> TomaBackground(modifier = mod, content = body) }
+            }
+
+        contentContainer(
+            Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .windowInsetsPadding(WindowInsets.statusBars)
@@ -239,10 +284,51 @@ private fun TomaSideApp(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter
             ) {
+                val easeOutExpo = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
                 AnimatedContent(
                     targetState = state.currentScreen,
                     transitionSpec = {
-                        fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
+                        fun tabOrder(screen: AppScreen): Int = when (screen) {
+                            AppScreen.HOME -> 0
+                            AppScreen.TASKS -> 1
+                            AppScreen.LOG -> 2
+                            AppScreen.MESSAGES -> 3
+                            AppScreen.SETTINGS -> 4
+                            AppScreen.INCOMING, AppScreen.ACTIVE_CALL -> -1
+                        }
+                        val fromTab = tabOrder(initialState)
+                        val toTab = tabOrder(targetState)
+                        val isCallEnter = targetState == AppScreen.INCOMING || targetState == AppScreen.ACTIVE_CALL
+                        val isCallExit = (initialState == AppScreen.INCOMING || initialState == AppScreen.ACTIVE_CALL) && toTab >= 0
+
+                        when {
+                            isCallEnter -> {
+                                (slideInVertically(tween(340, easing = easeOutExpo)) { it / 10 } +
+                                    scaleIn(tween(340, easing = easeOutExpo), initialScale = 0.94f) +
+                                    fadeIn(tween(240))) togetherWith
+                                    (scaleOut(tween(220), targetScale = 0.96f) + fadeOut(tween(180)))
+                            }
+                            isCallExit -> {
+                                (scaleIn(tween(300, easing = easeOutExpo), initialScale = 0.96f) +
+                                    fadeIn(tween(260))) togetherWith
+                                    (slideOutVertically(tween(260)) { it / 10 } +
+                                        scaleOut(tween(240), targetScale = 0.94f) +
+                                        fadeOut(tween(180)))
+                            }
+                            fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
+                                // In RTL, higher tab index sits to the visual left
+                                val enterSign = if (toTab > fromTab) -1 else 1
+                                (slideInHorizontally(tween(300, easing = easeOutExpo)) { enterSign * (it / 5) } +
+                                    scaleIn(tween(300, easing = easeOutExpo), initialScale = 0.975f) +
+                                    fadeIn(tween(260))) togetherWith
+                                    (slideOutHorizontally(tween(220, easing = easeOutExpo)) { -enterSign * (it / 7) } +
+                                        scaleOut(tween(200), targetScale = 0.985f) +
+                                        fadeOut(tween(160)))
+                            }
+                            else -> {
+                                fadeIn(tween(260, easing = easeOutExpo)) togetherWith fadeOut(tween(180))
+                            }
+                        }
                     },
                     label = "screen_transition"
                 ) { screen ->
