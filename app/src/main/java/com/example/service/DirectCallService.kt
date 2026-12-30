@@ -543,7 +543,17 @@ class DirectCallService : Service() {
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
                 wsOpen = false
-                TLog.line(this@DirectCallService, "AUDIO", "ws-state", "CLOSED ($code)")
+                TLog.line(
+                this@DirectCallService, "AUDIO", "ws-closed",
+                "code=$code | reason=${reason.ifEmpty { "-" }} | afterSetup=${if (setupSentAt > 0) System.currentTimeMillis() - setupSentAt else -1}ms"
+            )
+            }
+
+            override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                TLog.line(
+                    this@DirectCallService, "AUDIO", "ws-closing",
+                    "code=$code | reason=${reason.ifEmpty { "-" }}"
+                )
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
@@ -591,6 +601,10 @@ class DirectCallService : Service() {
         for (ev in GeminiProtocol.parse(text)) {
             when (ev) {
                 is GeminiProtocol.Event.SetupComplete -> {
+                    TLog.line(
+                        this, "DIRECT", "setup-complete",
+                        "after=${if (setupSentAt > 0) System.currentTimeMillis() - setupSentAt else -1}ms"
+                    )
                     if (keyIndex >= 0) KeyPool.markGood(this, keyIndex)
                     _state.value = _state.value.copy(statusText = "بيسمعك...", error = "")
                     startMicLoop()
@@ -815,7 +829,15 @@ class DirectCallService : Service() {
                         _state.value = _state.value.copy(
                             audioLevel = (rms / 6500.0).toFloat().coerceIn(0.08f, 1f)
                         )
-                        webSocket?.send(GeminiProtocol.audioMessage(chunk))
+                        val msg = GeminiProtocol.audioMessage(chunk)
+                        txFrames += 1
+                        if (txFrames <= 3 || txFrames % 50 == 0) {
+                            TLog.line(
+                                this, "AUDIO", "tx",
+                                "n=${txFrames} | op=TEXT | bytes=${msg.length} | head=${msg.take(40)}"
+                            )
+                        }
+                        webSocket?.send(msg)
                     }
                 }
                 diagnose(now)
