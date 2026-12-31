@@ -140,14 +140,9 @@ fun HomeScreen(
                 .fillMaxSize()
                 .clipToBounds()
         ) {
-            // مقاس الشخصية: نفس ارتفاع جسمها في شاشة المكالمة، وأصغر شوية.
-            // الفيديو الأصلي 480x480 بكسل — عمره ما بيتعرض أكبر من كده (بدون أبسكيل).
-            val density = LocalDensity.current
-            val nativeSide = with(density) { TomaDesignTokens.CharIdleFramePx.toDp() }
-            val wantedSide = with(density) {
-                (TomaDesignTokens.CharHomeHeightPx / TomaDesignTokens.CharIdleFill).toDp()
-            }
-            val videoSize = minOf(wantedSide, nativeSide, maxWidth, maxHeight * 0.92f)
+            // الفيديو بيملا عرض الشاشة بالكامل، وارتفاعه بنسبة الفيديو الأصلية (مربع 1:1)
+            // من غير أي تمديد ومن غير أي حد أقصى بالمقاس الأصلي.
+            val videoSize = maxWidth
 
             Box(
                 modifier = Modifier

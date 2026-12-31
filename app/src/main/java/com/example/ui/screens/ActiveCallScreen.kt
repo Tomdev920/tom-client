@@ -149,19 +149,10 @@ fun ActiveCallScreen(
                 TomaDesignTokens.ActionLabelGap +
                 with(density) { TomaDesignTokens.ActionLabelLineHeight.toDp() } +
                 24.dp
-            val bandHeight = (maxHeight - headerHeight - footerHeight).coerceAtLeast(120.dp)
-            // نفس ارتفاع جسم الشخصية اللي في الرئيسية بالظبط، وبحد أقصى المقاس الأصلي 448x768.
-            val nativeHeight = with(density) { TomaDesignTokens.CharTalkFrameHeightPx.toDp() }
-            val wantedHeight = with(density) {
-                (TomaDesignTokens.CharTargetHeightPx / TomaDesignTokens.CharTalkFill).toDp()
-            }
-            val videoHeight = minOf(
-                wantedHeight,
-                nativeHeight,
-                bandHeight,
-                maxWidth * (TomaDesignTokens.CharTalkFrameHeightPx / TomaDesignTokens.CharTalkFrameWidthPx)
-            )
-            val videoWidth = videoHeight * (TomaDesignTokens.CharTalkFrameWidthPx / TomaDesignTokens.CharTalkFrameHeightPx)
+            // الفيديو بيملا عرض الشاشة، والارتفاع بنسبة الفيديو الأصلية 448x768 (بدون تمديد).
+            // الزيادة الرأسية بتتقص من فوق وتحت (مش من العرض)، والشخصية متمركزة في المساحة بين العنوان والأزرار.
+            val videoWidth = maxWidth
+            val videoHeight = videoWidth * (TomaDesignTokens.CharTalkFrameHeightPx / TomaDesignTokens.CharTalkFrameWidthPx)
 
             Box(
                 modifier = Modifier
