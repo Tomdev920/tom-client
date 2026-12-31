@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -133,14 +134,30 @@ fun ActiveCallScreen(
                 .fillMaxSize()
                 .clipToBounds()
         ) {
-            val videoSize = minOf(maxWidth * 1.66f, maxHeight * 0.82f)
-            val topOffset = maxHeight * 0.088f
+            // المساحة بين العنوان والأزرار — الفيديو يتمركز فيها بنسبته الطبيعية (448x768)
+            val density = LocalDensity.current
+            val headerHeight = with(density) {
+                TomaDesignTokens.HeadTopPadding +
+                    TomaDesignTokens.CallNameLineHeight.toDp() +
+                    TomaDesignTokens.SpeakingTopMargin +
+                    TomaDesignTokens.SpeakingLineHeight.toDp() +
+                    TomaDesignTokens.TimerTopMargin +
+                    TomaDesignTokens.TimerLineHeight.toDp()
+            }
+            val footerHeight = TomaDesignTokens.ActionsBottomPadding +
+                TomaDesignTokens.ActionCircleSize +
+                TomaDesignTokens.ActionLabelGap +
+                with(density) { TomaDesignTokens.ActionLabelLineHeight.toDp() } +
+                24.dp
+            val bandHeight = (maxHeight - headerHeight - footerHeight).coerceAtLeast(120.dp)
+            val videoHeight = minOf(bandHeight, maxWidth * (768f / 448f))
+            val videoWidth = videoHeight * (448f / 768f)
 
             Box(
                 modifier = Modifier
-                    .requiredSize(videoSize)
-                    .align(Alignment.TopCenter)
-                    .offset(y = topOffset)
+                    .requiredSize(width = videoWidth, height = videoHeight)
+                    .align(Alignment.Center)
+                    .offset(y = (headerHeight - footerHeight) / 2)
                     .graphicsLayer {
                         val p = heroProgress.value
                         alpha = p.coerceIn(0f, 1f)
