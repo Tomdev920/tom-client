@@ -17,7 +17,9 @@ val IbmPlexSansArabic = FontFamily(
 // سبع خطوط، كل واحد بوزنين حقيقيين: Regular 400 و Bold 700
 val Cairo = FontFamily(
     Font(R.font.cairo_400, FontWeight.Normal),
-    Font(R.font.cairo_700, FontWeight.Bold)
+    Font(R.font.cairo_700, FontWeight.Bold),
+    Font(R.font.cairo_800, FontWeight.ExtraBold),
+    Font(R.font.cairo_900, FontWeight.Black)
 )
 val Tajawal = FontFamily(
     Font(R.font.tajawal_400, FontWeight.Normal),
