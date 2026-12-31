@@ -150,8 +150,18 @@ fun ActiveCallScreen(
                 with(density) { TomaDesignTokens.ActionLabelLineHeight.toDp() } +
                 24.dp
             val bandHeight = (maxHeight - headerHeight - footerHeight).coerceAtLeast(120.dp)
-            val videoHeight = minOf(bandHeight, maxWidth * (768f / 448f))
-            val videoWidth = videoHeight * (448f / 768f)
+            // نفس ارتفاع جسم الشخصية اللي في الرئيسية بالظبط، وبحد أقصى المقاس الأصلي 448x768.
+            val nativeHeight = with(density) { TomaDesignTokens.CharTalkFrameHeightPx.toDp() }
+            val wantedHeight = with(density) {
+                (TomaDesignTokens.CharTargetHeightPx / TomaDesignTokens.CharTalkFill).toDp()
+            }
+            val videoHeight = minOf(
+                wantedHeight,
+                nativeHeight,
+                bandHeight,
+                maxWidth * (TomaDesignTokens.CharTalkFrameHeightPx / TomaDesignTokens.CharTalkFrameWidthPx)
+            )
+            val videoWidth = videoHeight * (TomaDesignTokens.CharTalkFrameWidthPx / TomaDesignTokens.CharTalkFrameHeightPx)
 
             Box(
                 modifier = Modifier

@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -139,14 +140,19 @@ fun HomeScreen(
                 .fillMaxSize()
                 .clipToBounds()
         ) {
-            val videoSize = minOf(maxWidth * 1.72f, maxHeight * 0.92f)
-            val topOffset = maxHeight * 0.062f
+            // مقاس الشخصية: نفس ارتفاع جسمها في شاشة المكالمة، وأصغر شوية.
+            // الفيديو الأصلي 480x480 بكسل — عمره ما بيتعرض أكبر من كده (بدون أبسكيل).
+            val density = LocalDensity.current
+            val nativeSide = with(density) { TomaDesignTokens.CharIdleFramePx.toDp() }
+            val wantedSide = with(density) {
+                (TomaDesignTokens.CharHomeHeightPx / TomaDesignTokens.CharIdleFill).toDp()
+            }
+            val videoSize = minOf(wantedSide, nativeSide, maxWidth, maxHeight * 0.92f)
 
             Box(
                 modifier = Modifier
                     .requiredSize(videoSize)
-                    .align(Alignment.TopCenter)
-                    .offset(y = topOffset)
+                    .align(Alignment.Center)
                     .graphicsLayer {
                         val p = heroProgress.value
                         alpha = p.coerceIn(0f, 1f)
