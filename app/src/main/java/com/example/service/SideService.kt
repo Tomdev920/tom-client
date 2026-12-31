@@ -317,13 +317,14 @@ class SideService : Service() {
             lastError = "",
             lastInfo = "آخر فحص $timeText — ${calls.size} مكالمة جديدة"
         )
-        for (c in calls) {
-            if (c.ts > lastSeen) {
-                lastSeen = c.ts
-                SettingsStore.set(this, "last_seen", lastSeen.toString())
-            }
+        // المكالمة المجدولة بيبعتها السيرفر بوقتها في ts؛ منرنّهاش قبل ميعادها.
+        // وlast_seen ميتعداش الوقت الحالي، عشان المكالمة تفضل «جديدة» لحد ما يحين وقتها.
+        val cappedSeen = minOf(calls.maxOfOrNull { it.ts } ?: lastSeen, now)
+        if (cappedSeen > lastSeen) {
+            lastSeen = cappedSeen
+            SettingsStore.set(this, "last_seen", lastSeen.toString())
         }
-        val fresh = calls.filter { it.id.isNotEmpty() && !isRung(it.id) }
+        val fresh = calls.filter { it.id.isNotEmpty() && !isRung(it.id) && it.ts <= now }
         if (fresh.isEmpty()) return
         val newest = fresh.last()
         for (old in fresh.dropLast(1)) {
