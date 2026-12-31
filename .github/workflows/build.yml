@@ -126,6 +126,10 @@ jobs:
           #!/usr/bin/env bash
           set -x
           mkdir -p screenshots
+          adb shell wm size 1080x2340
+          adb shell wm density 420
+          adb shell wm size > screenshots/device.txt
+          adb shell wm density >> screenshots/device.txt
           BR="$1"
           NAME="tom-client-$(echo "$BR" | tr '/' '-').apk"
           adb install -r "apk/$NAME"
