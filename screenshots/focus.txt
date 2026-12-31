@@ -1,2 +1,2 @@
-  mCurrentFocus=Window{103b63 u0 com.tamer.tomclient/com.example.MainActivity}
-  mFocusedApp=ActivityRecord{58b4ed0 u0 com.tamer.tomclient/com.example.MainActivity t8}
+  mCurrentFocus=Window{aaefa01 u0 com.tamer.tomclient/com.example.MainActivity}
+  mFocusedApp=ActivityRecord{273193d u0 com.tamer.tomclient/com.example.MainActivity t8}
