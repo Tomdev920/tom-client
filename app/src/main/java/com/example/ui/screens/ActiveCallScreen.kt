@@ -149,10 +149,12 @@ fun ActiveCallScreen(
                 TomaDesignTokens.ActionLabelGap +
                 with(density) { TomaDesignTokens.ActionLabelLineHeight.toDp() } +
                 24.dp
-            // الفيديو بيملا عرض الشاشة، والارتفاع بنسبة الفيديو الأصلية 448x768 (بدون تمديد).
-            // الزيادة الرأسية بتتقص من فوق وتحت (مش من العرض)، والشخصية متمركزة في المساحة بين العنوان والأزرار.
-            val videoWidth = maxWidth
-            val videoHeight = videoWidth * (TomaDesignTokens.CharTalkFrameHeightPx / TomaDesignTokens.CharTalkFrameWidthPx)
+            // ارتفاع جسم الشخصية هنا = نفس ارتفاعها في الرئيسية بالبكسل:
+            // الرئيسية: الجسم = 0.8875 من الإطار المربع اللي بيملا عرض الشاشة.
+            // المكالمة: الجسم = 0.7995 من إطار 448x768 → ارتفاع الإطار = H / 0.7995، وعرضه بنسبة الفيديو.
+            val characterHeight = maxWidth * TomaDesignTokens.CharIdleFill
+            val videoHeight = characterHeight / TomaDesignTokens.CharTalkFill
+            val videoWidth = videoHeight * (TomaDesignTokens.CharTalkFrameWidthPx / TomaDesignTokens.CharTalkFrameHeightPx)
 
             Box(
                 modifier = Modifier
