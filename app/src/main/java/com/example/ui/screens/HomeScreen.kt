@@ -140,9 +140,9 @@ fun HomeScreen(
                 .fillMaxSize()
                 .clipToBounds()
         ) {
-            // الفيديو بيملا عرض الشاشة بالكامل، وارتفاعه بنسبة الفيديو الأصلية (مربع 1:1)
-            // من غير أي تمديد ومن غير أي حد أقصى بالمقاس الأصلي.
-            val videoSize = maxWidth
+            // الفيديو أكبر من عرض الشاشة بزوم بسيط، وارتفاعه بنسبة الفيديو الأصلية (مربع 1:1)
+            // من غير أي تمديد؛ الزيادة بتتقص من الجناب والراس/الرجل.
+            val videoSize = maxWidth * TomaDesignTokens.CharZoom
 
             Box(
                 modifier = Modifier
