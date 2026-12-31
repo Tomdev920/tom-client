@@ -225,7 +225,8 @@ private fun TomaSideApp(
         state.currentScreen == AppScreen.SETTINGS
 
     val isPureWhiteScreen = state.currentScreen == AppScreen.HOME ||
-        state.currentScreen == AppScreen.ACTIVE_CALL
+        state.currentScreen == AppScreen.ACTIVE_CALL ||
+        state.currentScreen == AppScreen.INCOMING
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
