@@ -66,6 +66,10 @@ object TomaDesignTokens {
     const val CharTalkFrameHeightPx = 768f
     const val CharTalkFill = 0.7995f
 
+    // زوم صندوق الفيديو: أكبر من عرض الشاشة شوية وبيتقص من الجناب/الراس/الرجل
+    // من غير ما يقطع جسم الشخصية (القياس من الفريمات: الجسم 58% من العرض في idle و65% في talk).
+    const val CharZoom = 1.2f
+
     // Shared target body height in physical px: the largest size both videos can
     // reach without upscaling = min(0.8875 * 480, 0.7995 * 768) = 426 px.
     const val CharTargetHeightPx = 426f
