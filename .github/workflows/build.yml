@@ -112,21 +112,25 @@ jobs:
           import re, sys
           xml = open(sys.argv[1], encoding='utf-8').read()
           needle = sys.argv[2]
+          boxes = []
           for m in re.finditer(r'<node[^>]*?>', xml):
               tag = m.group(0)
               c = re.search(r'class="([^"]*)"', tag)
               b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
               if c and b and needle in c.group(1):
                   a, d, e, f = map(int, b.groups())
-                  if d > a and f > e:
-                      print((a + e) // 2, (d + f) // 2)
-                      break
+                  if e > a and f > d:
+                      boxes.append((d, a, e, f))
+          boxes.sort()
+          if boxes:
+              d, a, e, f = boxes[0]
+              print((a + e) // 2, (d + f) // 2)
           PYEOF
           cat > emu-test.sh <<'SHEOF'
           #!/usr/bin/env bash
           set -x
           mkdir -p screenshots
-          adb shell wm size 1080x2340
+          adb shell wm size 1080x1920
           adb shell wm density 420
           adb shell wm size > screenshots/device.txt
           adb shell wm density >> screenshots/device.txt
@@ -142,74 +146,78 @@ jobs:
           adb shell uiautomator dump /sdcard/ui.xml || true
           adb shell cat /sdcard/ui.xml > screenshots/ui-01-launch.xml || true
 
-          FIELD=$(python3 ./findclass.py screenshots/ui-01-launch.xml "EditText" || true)
-          echo "FIELD coords: $FIELD"
-          if [ -n "$FIELD" ]; then
-            adb shell input tap $FIELD
-            sleep 1
-            adb shell input text "http://127.0.0.1:9"
-            sleep 1
-            adb shell input keyevent 4
-            sleep 1
-            SAVE=$(python3 ./find.py screenshots/ui-01-launch.xml "احفظ وابدأ" || true)
-            echo "SAVE coords: $SAVE"
-            if [ -n "$SAVE" ]; then
+          dump_ui() {
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb shell cat /sdcard/ui.xml > "$1" || true
+          }
+
+          has() { python3 ./find.py "$1" "$2" | grep -q . ; }
+
+          if ! has screenshots/ui-01-launch.xml "فعّل الاستقبال"; then
+            for ATTEMPT in 1 2; do
+              dump_ui screenshots/ui-setup-$ATTEMPT.xml
+              FIELD=$(python3 ./findclass.py screenshots/ui-setup-$ATTEMPT.xml "EditText" || true)
+              echo "ATTEMPT $ATTEMPT field: $FIELD"
+              [ -z "$FIELD" ] && break
+              adb shell input tap $FIELD
+              sleep 1
+              adb shell input keyevent 123
+              adb shell input text "http://127.0.0.1:9"
+              sleep 1
+              adb shell input keyevent 4
+              sleep 1
+              SAVE=$(python3 ./find.py screenshots/ui-setup-$ATTEMPT.xml "احفظ وابدأ" || true)
+              echo "ATTEMPT $ATTEMPT save: $SAVE"
+              [ -z "$SAVE" ] && break
               adb shell input tap $SAVE
               sleep 6
-            fi
+              dump_ui screenshots/ui-after-setup-$ATTEMPT.xml
+              if has screenshots/ui-after-setup-$ATTEMPT.xml "فعّل الاستقبال"; then echo "LEFT SETUP"; break; fi
+            done
           fi
+
           adb exec-out screencap -p > screenshots/02-home.png
-          adb shell uiautomator dump /sdcard/ui.xml || true
-          adb shell cat /sdcard/ui.xml > screenshots/ui-02-home.xml || true
+          dump_ui screenshots/ui-02-home.xml
 
           CTA=$(python3 ./find.py screenshots/ui-02-home.xml "فعّل الاستقبال" || true)
-          echo "CTA coords: $CTA"
+          echo "CTA: $CTA"
           if [ -n "$CTA" ]; then
             adb shell input tap $CTA
             sleep 4
             adb exec-out screencap -p > screenshots/03-after-cta.png
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb shell cat /sdcard/ui.xml > screenshots/ui-03-after-cta.xml || true
+            dump_ui screenshots/ui-03-after-cta.xml
             ALLOW=$(python3 ./find.py screenshots/ui-03-after-cta.xml "Allow" || true)
-            echo "ALLOW coords: $ALLOW"
-            if [ -n "$ALLOW" ]; then
-              adb shell input tap $ALLOW
-              sleep 4
-            fi
+            [ -n "$ALLOW" ] && adb shell input tap $ALLOW && sleep 4
             adb exec-out screencap -p > screenshots/04-home-armed.png
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb shell cat /sdcard/ui.xml > screenshots/ui-04-armed.xml || true
+            dump_ui screenshots/ui-04-armed.xml
           fi
 
           SIM=$(python3 ./find.py screenshots/ui-04-armed.xml "جرّب مكالمة" || true)
           [ -z "$SIM" ] && SIM=$(python3 ./find.py screenshots/ui-02-home.xml "جرّب مكالمة" || true)
-          echo "SIM coords: $SIM"
+          echo "SIM: $SIM"
           if [ -n "$SIM" ]; then
             adb shell input tap $SIM
             sleep 6
             adb exec-out screencap -p > screenshots/05-incoming.png
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb shell cat /sdcard/ui.xml > screenshots/ui-05-incoming.xml || true
+            dump_ui screenshots/ui-05-incoming.xml
             ACC=$(python3 ./find.py screenshots/ui-05-incoming.xml "قبول" || true)
-            echo "ACCEPT coords: $ACC"
+            echo "ACCEPT: $ACC"
             if [ -n "$ACC" ]; then
               adb shell input tap $ACC
               sleep 10
               adb exec-out screencap -p > screenshots/06-call.png
-              adb shell uiautomator dump /sdcard/ui.xml || true
-              adb shell cat /sdcard/ui.xml > screenshots/ui-06-call.xml || true
+              dump_ui screenshots/ui-06-call.xml
             fi
           fi
 
           DIRECT=$(python3 ./find.py screenshots/ui-04-armed.xml "اتصل بتومة مباشر" || true)
           [ -z "$DIRECT" ] && DIRECT=$(python3 ./find.py screenshots/ui-02-home.xml "اتصل بتومة مباشر" || true)
-          echo "DIRECT coords: $DIRECT"
+          echo "DIRECT: $DIRECT"
           if [ -n "$DIRECT" ]; then
             adb shell input tap $DIRECT
             sleep 10
             adb exec-out screencap -p > screenshots/07-call-direct.png
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb shell cat /sdcard/ui.xml > screenshots/ui-07-call-direct.xml || true
+            dump_ui screenshots/ui-07-call-direct.xml
           fi
 
           adb logcat -d > screenshots/logcat.txt || true
