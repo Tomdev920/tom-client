@@ -58,6 +58,20 @@ object TomaDesignTokens {
     val ActionCircleSize = 58.dp
     val ActionIconSize = 25.dp
 
+    // Character videos: native frame size in physical px, and how much of the
+    // frame the body actually fills (measured from real frames of each mp4).
+    const val CharIdleFramePx = 480f
+    const val CharIdleFill = 0.8875f
+    const val CharTalkFrameWidthPx = 448f
+    const val CharTalkFrameHeightPx = 768f
+    const val CharTalkFill = 0.7995f
+
+    // Shared target body height in physical px: the largest size both videos can
+    // reach without upscaling = min(0.8875 * 480, 0.7995 * 768) = 426 px.
+    const val CharTargetHeightPx = 426f
+    // Home character is slightly smaller than the call one (426 * 0.95).
+    const val CharHomeHeightPx = 405f
+
     // Typography sizes from style.css
     val NameFontSize = 54.sp
     val NameLineHeight = 60.sp
