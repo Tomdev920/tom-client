@@ -35,7 +35,8 @@ class RelayClient(private val base: String, private val key: String) {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     private fun requestBuilder(path: String): Request.Builder {
-        val cleanBase = base.trimEnd('/')
+        // لو العنوان جه من الـQR وفيه /api/v1، بنشيله قبل ما نضيف المسار.
+        val cleanBase = SettingsStore.normalizeBase(base)
         return Request.Builder()
             .url(cleanBase + path)
             .header("User-Agent", NetworkClient.userAgent)

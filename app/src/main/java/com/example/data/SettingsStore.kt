@@ -78,15 +78,31 @@ object SettingsStore {
         }
     }
 
+    /**
+     * الـQR من setup بيجيب الريلاي ومعاه /api/v1 في الآخر، والكلاينت بيضيف /api/v1
+     * تاني على كل نداء — فالطلبات كانت بتروح على /api/v1/api/v1. بنشيل اللاحقة هنا
+     * مرة واحدة عند الحدود، وأي شكل (باللاحقة أو من غيرها) بيتقبل.
+     */
+    fun normalizeBase(raw: String): String {
+        var v = raw.trim().trimEnd('/')
+        for (suffix in listOf("/api/v1", "/api")) {
+            if (v.endsWith(suffix, ignoreCase = true)) {
+                v = v.dropLast(suffix.length).trimEnd('/')
+                break
+            }
+        }
+        return v
+    }
+
     fun relayUrl(ctx: Context): String {
-        val v = get(ctx, "relay_url", DEFAULT_RELAY).trim().trimEnd('/')
+        val v = normalizeBase(get(ctx, "relay_url", DEFAULT_RELAY))
         return if (v.isEmpty()) DEFAULT_RELAY else v
     }
 
     fun relayKey(ctx: Context): String = get(ctx, "relay_key", "").trim()
 
     /** عنوان العقل على كلاودفلير. فاضي = التطبيق مش هيحاول يبعت مهام. */
-    fun brainUrl(ctx: Context): String = get(ctx, "brain_url", "").trim().trimEnd('/')
+    fun brainUrl(ctx: Context): String = normalizeBase(get(ctx, "brain_url", ""))
 
     fun pollSeconds(ctx: Context): Int =
         (get(ctx, "poll_seconds", "3").toIntOrNull() ?: 3).coerceIn(2, 30)

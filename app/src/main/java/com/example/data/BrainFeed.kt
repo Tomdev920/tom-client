@@ -12,7 +12,7 @@ import org.json.JSONObject
  * كل نداء بيرجع null لو فشل — الشاشة بتتعامل مع الغياب بهدوء ومبتقعش.
  */
 object BrainFeed {
-    private fun base(ctx: android.content.Context): String = SettingsStore.brainUrl(ctx)
+    private fun base(ctx: android.content.Context): String = SettingsStore.brainUrl(ctx) // already normalised
 
     data class Source(val title: String, val url: String)
 
